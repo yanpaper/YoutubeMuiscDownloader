@@ -1,11 +1,13 @@
 # Line ending normalization
-*.sh          text eol=lf
-*.py          text eol=lf
-*.md          text eol=lf
-*.txt         text eol=lf
-*.bat         text eol=crlf
+*.rs           text eol=lf
+*.toml         text eol=lf
+*.lock         text eol=lf
+*.md           text eol=lf
+*.rc           text eol=lf
+*.txt          text eol=lf
 
 # Binary files
-*.zip         binary
-*.gz          binary
-*.exe         binary
+*.ico          binary
+*.png          binary
+*.exe          binary
+*.zip          binary

@@ -1,179 +1,76 @@
-# YouTube Playlist to MP3 Downloader
+<p align="center">
+  <img src="assets/app.png" width="96" alt="YouTube Playlist Downloader Icon" />
+</p>
 
-**🇺🇸 English** | [🇰🇷 한국어](README.md)
+# YouTube Playlist Downloader (Windows GUI)
 
----
+**English** | [한국어](README.md)
 
-A tool to download all videos from a YouTube playlist as MP3 files.
+A standalone **single-executable (`.exe`)** Rust GUI application for downloading YouTube and YouTube Music playlists as **MP3** or **MP4** on Windows 10/11.
 
-## ✨ Features
+> The previous Python CLI implementation remains preserved in the Git commit history.
 
-- 🎵 **Full Playlist Download** - Convert entire playlists to MP3 in order
-- 🖼️ **Thumbnail Embedding** - Album art automatically embedded
-- 🏷️ **Metadata Tags** - Title, artist, album, and other tags auto-populated
-- 📁 **Auto Folder Creation** - Creates folder named after playlist title
-- 🔄 **403 Forbidden Bypass** - Android client mode support
-- 🍪 **Cookie Support** - Download private/age-restricted videos
-- ⚡ **Local ffmpeg Auto-Detection** - No separate install needed (just place ffmpeg.exe in folder)
-- 🤖 **Auto ffmpeg Install** - OS detection with auto download/install (`--auto-install-ffmpeg`)
+## Features
 
----
+- **Single Executable (`.exe`)**: Built with pure Rust (`eframe` / `egui`), running without Node.js, Python, or WebView2 runtime dependencies.
+- **Playlist Review with Thumbnails**: Fetches playlist entries before downloading and displays **video thumbnails, titles, channel names, and durations** with instant search filtering.
+- **MP3 / MP4 Format & Quality Presets**:
+  - **MP3 (Audio)**: ffmpeg VBR quality `0` (best) through `9` (smallest size)
+  - **MP4 (Video)**: `Best`, `1080p`, `720p`, or `480p` (`--merge-output-format mp4`)
+- **Per-Track Include / Exclude**: Toggle individual tracks via checkboxes, use `Select All` / `Deselect All` / `Invert`, or import an existing `blacklist.txt`.
+- **Flexible Output Directory**:
+  - Defaults to your Windows System **Downloads** folder with an auto-sanitized `<playlist_name>` subfolder.
+  - Browse for any custom folder or disable subfolder creation.
+- **Tool Detection & One-Click Installer**: Automatically detects `yt-dlp` and `ffmpeg` and downloads/updates them directly from the top bar when missing.
+- **Advanced Options**: Thumbnail embedding, metadata tagging, Android player client fallback (`403` workaround), and Netscape-format cookie file (`--cookies`).
 
-## 📋 Prerequisites
+## Quick Start
 
-| Program | Installation |
-|---------|--------------|
-| **Python** | 3.8+ recommended |
-| **yt-dlp** | `pip install yt-dlp` |
-| **ffmpeg** | Place `ffmpeg.exe` in project folder OR add to PATH via [official site](https://ffmpeg.org/download.html) |
+1. Launch `ytm-downloader-gui.exe`.
+2. If `yt-dlp` or `ffmpeg` is shown as missing in the top bar, click **`누락 도구 자동 설치`** (Auto-install missing tools).
+3. Paste a YouTube or YouTube Music playlist URL and click **`불러오기`** (or press `Enter`).
+4. Review the loaded tracks and uncheck any videos you want to skip.
+5. Choose your format (`MP3` or `MP4`), quality, and output folder, then click **`선택 항목 다운로드`**.
 
-> **Note:** This repository does not include `ffmpeg.exe` (excluded by `.gitignore`). Download and place it in the project root.
+## External Tool Discovery Order
 
----
+The application looks for `yt-dlp` and `ffmpeg` in the following order:
 
-## 🚀 Installation & Usage
+1. Next to `ytm-downloader-gui.exe` (`yt-dlp.exe`, `ffmpeg.exe`)
+2. App local bin directory (`%LOCALAPPDATA%\ytm-downloader-gui\bin`)
+3. System `PATH` (including `python -m yt_dlp` fallback for `yt-dlp`)
 
-### 1. Clone Repository
-```bash
-git clone https://github.com/yanpaper/YoutubeMuiscDownloader.git
-cd YoutubeMuiscDownloader
+> The built-in installer downloads `yt-dlp.exe` and `ffmpeg.exe` into `%LOCALAPPDATA%\ytm-downloader-gui\bin`.
+
+## Building from Source
+
+### Requirements
+
+- Windows 10 or Windows 11
+- Rust toolchain (`x86_64-pc-windows-gnu` or `x86_64-pc-windows-msvc`)
+- On `x86_64-pc-windows-gnu`, `windres` (from MinGW-W64 binutils) is required to compile the Windows icon resource (`assets/app.rc`).
+
+### Test & Release Build
+
+```powershell
+# Run unit tests
+cargo test
+
+# Type & compile check
+cargo check --all-targets
+
+# Build standalone release executable
+cargo build --release
 ```
 
-### 2. Install Dependencies
-```bash
-pip install yt-dlp
-```
+The compiled executable is created at `target\release\ytm-downloader-gui.exe`.
 
-### 3. Place ffmpeg (Optional - auto-detected if in project folder)
-- Download `ffmpeg-essentials_build.zip` from [official builds](https://www.gyan.dev/ffmpeg/builds/)
-- Extract and copy `ffmpeg.exe` to project root
+## Troubleshooting
 
----
+- **Auto-install fails**: Check your network/firewall or place `yt-dlp.exe` and `ffmpeg.exe` in the same folder as `ytm-downloader-gui.exe`, then click **`재탐색`**.
+- **Login or age-restricted content**: Export a Netscape-format cookie file from your browser and select it under `▶ 고급 옵션`.
+- **Extraction / 403 errors**: Update `yt-dlp` from the top bar or enable **Android 클라이언트 fallback** in `▶ 고급 옵션`.
 
-## 💻 Usage
+## License
 
-### Python Direct Execution (Recommended - Full Options)
-
-```bash
-# Basic: Auto folder by playlist title + Android mode (403 bypass)
-python youtube_playlist_to_mp3.py "https://www.youtube.com/playlist?list=PLxxx" --android
-
-# Custom output directory
-python youtube_playlist_to_mp3.py "URL" -o ./my_music --android
-
-# High quality (0=best, 9=worst, default 0)
-python youtube_playlist_to_mp3.py "URL" -q 0 --android
-
-# Preview only (no download, ffmpeg not needed)
-python youtube_playlist_to_mp3.py "URL" --list-only
-
-# Skip thumbnail embedding
-python youtube_playlist_to_mp3.py "URL" --no-thumbnail --android
-
-# Skip metadata tags
-python youtube_playlist_to_mp3.py "URL" --no-metadata --android
-
-# Private/age-restricted videos - browser cookies
-python youtube_playlist_to_mp3.py "URL" --cookies cookies.txt --android
-
-# Disable auto playlist-title folder (use default downloads folder)
-python youtube_playlist_to_mp3.py "URL" --no-playlist-title --android
-
-# Auto-install ffmpeg (OS detection + download/install) - convenient for first run
-python youtube_playlist_to_mp3.py "URL" --android --auto-install-ffmpeg
-```
-
-### Batch File (Windows - Simple URL Input)
-
-```cmd
-download_playlist.bat
-```
-Run and enter playlist URL when prompted. (Android mode enabled by default)
-
----
-
-## ⚙️ All Options
-
-| Option | Short | Default | Description |
-|--------|-------|---------|-------------|
-| `url` | - | Required | YouTube playlist URL |
-| `--output-dir` | `-o` | `./downloads` or playlist title | Output directory |
-| `--quality` | `-q` | `0` | Audio quality (0=best ~ 9=worst) |
-| `--list-only` | | `False` | List playlist only, no download |
-| `--no-thumbnail` | | `False` | Skip thumbnail/album art embedding |
-| `--no-metadata` | | `False` | Skip metadata tag writing |
-| `--android` | | `False` | **Use Android client (bypass 403) - Recommended** |
-| `--cookies` | | `None` | Browser cookies file path (Netscape format) |
-| `--auto-install-ffmpeg` | | `False` | **Auto install ffmpeg (OS detection + download/install)** |
-| `--use-playlist-title` | | `True` | Auto-create folder from playlist title |
-| `--no-playlist-title` | | `False` | Disable auto folder creation |
-
-### Quality Guide (`-q` / `--quality`)
-
-| Value | Approx. Bitrate | Use Case |
-|-------|-----------------|----------|
-| `0` | 320 kbps (Best) | Default, archival quality |
-| `2` | ~190 kbps | General listening |
-| `5` | ~130 kbps | Save storage space |
-| `9` | ~65 kbps (Worst) | Minimum size |
-
----
-
-## 📂 Output Structure
-
-```
-project/
-├── youtube_playlist_to_mp3.py
-├── download_playlist.bat
-├── ffmpeg.exe              (place manually)
-├── .gitignore
-└── PlaylistTitle/          (auto-created)
-    ├── Video Title 1.mp3
-    ├── Video Title 2.mp3
-    ├── Video Title 3.mp3
-    └── ...
-```
-
-- **Filename**: Video title only (no track numbers)
-- **Folder**: Playlist title (auto-generated, invalid chars replaced with `_`)
-- **Each MP3**: Contains embedded thumbnail + metadata
-
----
-
-## ❗ Troubleshooting
-
-### 403 Forbidden Error
-```bash
-# Add --android option (required)
-python youtube_playlist_to_mp3.py "URL" --android
-```
-
-### JavaScript Runtime Warning
-```
-WARNING: No supported JavaScript runtime could be found...
-```
-- Fix: `winget install deno`
-- Warning only, download proceeds normally
-
-### Private/Age-Restricted Videos
-1. Log into YouTube in browser
-2. Export cookies using [Get cookies.txt](https://chromewebstore.google.com/detail/get-cookiestxt-localy/cclelndahbckbenkjhflpdbgdldlbecc) extension
-3. Add `--cookies cookies.txt` option
-
-### ffmpeg Not Found
-- Place `ffmpeg.exe` in project folder
-- Or add ffmpeg to system PATH
-- **Use `--auto-install-ffmpeg` option for auto-install** (Windows/Linux/macOS supported)
-
----
-
-## 📝 License
-
-MIT License - Free to use, modify, and distribute
-
----
-
-## 🙏 Credits
-
-- [yt-dlp](https://github.com/yt-dlp/yt-dlp) - Powerful download engine
-- [ffmpeg](https://ffmpeg.org/) - Audio/video conversion
+[MIT License](LICENSE)

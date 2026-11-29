@@ -1,15 +1,33 @@
-# Dependencies
-__pycache__/
-*.py[cod]
+# Rust build artifacts
+/target
 
-# Large binaries
+# Local binaries
 ffmpeg.exe
+yt-dlp.exe
+ffmpeg_temp.zip
+ffmpeg_download.tmp
 ffmpeg-*/
 
-# Download folders (auto-generated)
-*/*.mp3
-*/*.webp
-*/*.part
+# Downloads and media / temporary files
+downloads/
+*.mp3
+*.mp4
+*.m4a
+*.webm
+*.webp
+*.jpg
+*.jpeg
+*.png
+!assets/app.png
+*.part
+*.ytdl
+*.log
+*.tmp
+
+# Local user lists and authentication material
+cookies*.txt
+blacklist.txt
+url.txt
 
 # OS
 .DS_Store

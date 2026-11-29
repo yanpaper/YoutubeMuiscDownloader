@@ -1,178 +1,76 @@
-# YouTube Playlist to MP3 Downloader
+<p align="center">
+  <img src="assets/app.png" width="96" alt="YouTube Playlist Downloader Icon" />
+</p>
 
-[🇺🇸 English](README_EN.md) | **🇰🇷 한국어**
+# YouTube Playlist Downloader (Windows GUI)
 
----
+[English](README_EN.md) | **한국어**
 
-YouTube 플레이리스트의 모든 영상을 MP3 파일로 일괄 다운로드하는 도구입니다.
+Windows 10/11에서 YouTube 및 YouTube Music 플레이리스트를 **MP3** 또는 **MP4**로 저장하는 **단일 실행 파일(`.exe`)** Rust GUI 프로그램입니다.
 
-## ✨ 주요 기능
+> 이전 Python CLI 버전의 코드는 Git 커밋 이력에 그대로 보존되어 있습니다.
 
-- 🎵 **플레이리스트 전체 다운로드** - 순서대로 MP3 변환
-- 🖼️ **썸네일 임베드** - 앨범 아트 자동 포함
-- 🏷️ **메타데이터 추가** - 제목, 아티스트, 앨범 등 태그 자동 입력
-- 📁 **플레이리스트 제목으로 폴더 자동 생성** - 깔끔한 정리
-- 🔄 **403 Forbidden 우회** - Android 클라이언트 모드 지원
-- 🍪 **쿠키 지원** - 비공개/연령제한 영상 다운로드 가능
-- ⚡ **로컬 ffmpeg 자동 감지** - 별도 설치 불필요 (폴더에 ffmpeg.exe만 두면 됨)
-- 🤖 **ffmpeg 자동 설치** - OS 감지 후 자동 다운로드/설치 (`--auto-install-ffmpeg`)
+## 주요 기능
 
----
+- **단일 실행 파일(`.exe`)**: 순수 Rust GUI(`eframe` / `egui`)로 빌드되어 WebView2나 Node.js 같은 별도 런타임 없이 단독 실행됩니다.
+- **플레이리스트 사전 검토 및 썸네일 미리보기**: URL을 불러오면 포함된 영상의 **썸네일, 제목, 채널명, 재생 시간**을 카드 목록으로 확인하고 제목/채널 검색으로 빠르게 필터링할 수 있습니다.
+- **MP3 / MP4 포맷 및 품질 선택**:
+  - **MP3 (오디오)**: ffmpeg VBR 품질 `0`(최고 음질) ~ `9`(최소 용량) 선택
+  - **MP4 (비디오)**: `최고 화질 (Best)`, `1080p 이하`, `720p 이하`, `480p 이하` 선택 (`--merge-output-format mp4`)
+- **원하는 영상만 선택/제외**: 각 항목의 체크박스로 개별 제외가 가능하며 `전체 선택`, `전체 해제`, `선택 반전` 및 `blacklist.txt` 불러오기를 지원합니다.
+- **출력 폴더 지정 및 자동 정리**:
+  - 기본 저장 위치: Windows 시스템 `다운로드` 폴더 아래 `<플레이리스트_이름>` 하위 폴더 자동 생성 (Windows 금지 문자·예약어 자동 안전화)
+  - `폴더 선택...`으로 원하는 경로를 지정하거나 하위 폴더 생성 옵션을 끌 수 있습니다.
+- **`yt-dlp` / `ffmpeg` 자동 탐지 및 원클릭 설치**: 누락된 도구가 있으면 앱 상단 버튼으로 직접 내려받아 설치·업데이트할 수 있습니다.
+- **고급 옵션**: 썸네일 임베드, 메타데이터 추가, Android 클라이언트 fallback(`403` 우회), Netscape 형식 쿠키 파일(`--cookies`) 지원.
 
-## 📋 필수 준비사항
+## 사용 방법
 
-| 프로그램 | 설치 방법 |
-|----------|-----------|
-| **Python** | 3.8 이상 권장 |
-| **yt-dlp** | `pip install yt-dlp` |
-| **ffmpeg** | 프로젝트 폴더에 `ffmpeg.exe` 배치 또는 [공식 사이트](https://ffmpeg.org/download.html)에서 다운로드 후 PATH 추가 |
+1. `ytm-downloader-gui.exe`를 실행합니다.
+2. 상단 상태 배지에서 `yt-dlp` 또는 `ffmpeg`가 **미설치**로 표시되면 우측 상단의 **`누락 도구 자동 설치`** 버튼을 클릭합니다.
+3. **플레이리스트 URL** 입력란에 YouTube 또는 YouTube Music 플레이리스트 주소를 넣고 **`불러오기`**(또는 `Enter`)를 누릅니다.
+4. 목록에서 썸네일과 곡 정보를 확인한 뒤, 제외할 항목의 체크를 해제합니다.
+5. **저장 형식 / 품질**(`MP3` 또는 `MP4`)과 **출력 폴더**를 확인하고 하단의 **`선택 항목 다운로드`** 버튼을 클릭합니다.
 
-> **팁:** 이 저장소에는 `ffmpeg.exe`가 포함되어 있지 않습니다. `.gitignore`에 의해 제외됩니다. 직접 다운로드하여 프로젝트 폴더에 두세요.
+## 외부 도구(`yt-dlp`, `ffmpeg`) 탐색 순서
 
----
+프로그램은 다음 순서로 외부 도구를 자동 탐지합니다.
 
-## 🚀 설치 및 사용법
+1. `ytm-downloader-gui.exe`와 같은 폴더 (`yt-dlp.exe`, `ffmpeg.exe`)
+2. 앱 로컬 도구 폴더 (`%LOCALAPPDATA%\ytm-downloader-gui\bin`)
+3. 시스템 `PATH` (`yt-dlp`의 경우 `python -m yt_dlp` fallback 포함)
 
-### 1. 저장소 클론
-```bash
-git clone https://github.com/yanpaper/YoutubeMuiscDownloader.git
-cd YoutubeMuiscDownloader
+> 자동 설치 기능을 사용하면 `%LOCALAPPDATA%\ytm-downloader-gui\bin` 경로에 `yt-dlp.exe`와 `ffmpeg.exe`가 설치됩니다.
+
+## 소스에서 빌드하기
+
+### 요구 사항
+
+- Windows 10 또는 Windows 11
+- Rust 툴체인 (`x86_64-pc-windows-gnu` 또는 `x86_64-pc-windows-msvc`)
+- `x86_64-pc-windows-gnu` 환경에서는 Windows 아이콘 리소스(`.rc`) 컴파일을 위해 `windres` (MinGW-W64 binutils)가 필요합니다.
+
+### 테스트 및 릴리스 빌드
+
+```powershell
+# 단위 테스트 실행
+cargo test
+
+# 정적 검사
+cargo check --all-targets
+
+# 릴리스 단일 .exe 빌드
+cargo build --release
 ```
 
-### 2. 의존성 설치
-```bash
-pip install yt-dlp
-```
+빌드가 완료되면 `target\release\ytm-downloader-gui.exe` 단일 실행 파일이 생성됩니다.
 
-### 3. ffmpeg 배치 (선택사항 - 프로젝트 폴더에 두면 자동 감지)
-- [ffmpeg 공식 빌드](https://www.gyan.dev/ffmpeg/builds/)에서 `ffmpeg-essentials_build.zip` 다운로드
-- 압축 해제 후 `ffmpeg.exe`를 프로젝트 루트에 복사
+## 문제 해결
 
----
+- **도구 자동 설치 실패**: 방화벽 또는 네트워크 상태를 확인하거나, `yt-dlp.exe`와 `ffmpeg.exe`를 수동으로 받아 `.exe`와 같은 폴더에 배치한 뒤 **`재탐색`**을 누르세요.
+- **로그인 또는 연령 확인 오류**: 브라우저에서 내보낸 Netscape 형식 쿠키 파일을 `▶ 고급 옵션` → `쿠키 선택...`으로 지정하세요.
+- **일부 영상 다운로드 실패**: 하단 **`로그 보기`**에서 상세 원인을 확인할 수 있으며, 필요 시 `▶ 고급 옵션`에서 **Android 클라이언트 fallback**을 켜고 다시 시도하세요.
 
-## 💻 사용법
+## 라이선스
 
-### Python 직접 실행 (추천 - 모든 옵션 사용 가능)
-
-```bash
-# 기본: 플레이리스트 제목으로 폴더 자동 생성 + Android 모드(403 우회)
-python youtube_playlist_to_mp3.py "https://www.youtube.com/playlist?list=PLxxx" --android
-
-# 출력 폴더 직접 지정
-python youtube_playlist_to_mp3.py "URL" -o ./my_music --android
-
-# 고음질 (0=최고, 9=최저, 기본 0)
-python youtube_playlist_to_mp3.py "URL" -q 0 --android
-
-# 플레이리스트 내용만 미리보기 (다운로드 안 함, ffmpeg 불필요)
-python youtube_playlist_to_mp3.py "URL" --list-only
-
-# 썸네일 임베드 안 함
-python youtube_playlist_to_mp3.py "URL" --no-thumbnail --android
-
-# 메타데이터 추가 안 함
-python youtube_playlist_to_mp3.py "URL" --no-metadata --android
-
-# 비공개/연령제한 영상 - 브라우저 쿠키 사용
-python youtube_playlist_to_mp3.py "URL" --cookies cookies.txt --android
-
-# 플레이리스트 제목으로 폴더 생성 안 함 (기본 downloads 폴더 사용)
-python youtube_playlist_to_mp3.py "URL" --no-playlist-title --android
-
-# ffmpeg 자동 설치 (OS 감지 후 다운로드/설치) - 최초 실행 시 편리
-python youtube_playlist_to_mp3.py "URL" --android --auto-install-ffmpeg
-```
-
-### 배치 파일 실행 (Windows - URL 입력만으로 간편)
-
-```cmd
-download_playlist.bat
-```
-실행 후 플레이리스트 URL을 입력하면 자동으로 다운로드됩니다. (Android 모드 기본 적용)
-
----
-
-## ⚙️ 모든 옵션 상세
-
-| 옵션 | 단축 | 기본값 | 설명 |
-|------|------|--------|------|
-| `url` | - | 필수 | YouTube 플레이리스트 URL |
-| `--output-dir` | `-o` | `./downloads` 또는 플레이리스트 제목 | 출력 디렉토리 |
-| `--quality` | `-q` | `0` | 오디오 품질 (0=최고 ~ 9=최저) |
-| `--list-only` | | `False` | 다운로드하지 않고 목록만 출력 |
-| `--no-thumbnail` | | `False` | 썸네일(앨범 아트) 임베드 안 함 |
-| `--no-metadata` | | `False` | 메타데이터 태그 추가 안 함 |
-| `--android` | | `False` | **Android 클라이언트 사용 (403 우회) - 권장** |
-| `--cookies` | | `None` | 브라우저 쿠키 파일 경로 (Netscape 형식) |
-| `--auto-install-ffmpeg` | | `False` | **ffmpeg 자동 설치 (OS 감지 후 다운로드/설치)** |
-| `--use-playlist-title` | | `True` | 플레이리스트 제목으로 폴더 자동 생성 |
-| `--no-playlist-title` | | `False` | 자동 폴더 생성 끄기 |
-
-### 품질 설정 가이드 (`-q` / `--quality`)
-| 값 | 비트레이트(대략) | 용도 |
-|----|------------------|------|
-| `0` | 320 kbps (최고) | 기본값, 고음질 보관용 |
-| `2` | ~190 kbps | 일반적 사용 |
-| `5` | ~130 kbps | 저장 공간 절약 |
-| `9` | ~65 kbps (최저) | 최소 용량 |
-
----
-
-## 📂 출력 예시
-
-```
-프로젝트/
-├── youtube_playlist_to_mp3.py
-├── download_playlist.bat
-├── ffmpeg.exe              (직접 배치)
-├── .gitignore
-└── 플레이리스트제목/        (자동 생성)
-    ├── 영상 제목 1.mp3
-    ├── 영상 제목 2.mp3
-    ├── 영상 제목 3.mp3
-    └── ...
-```
-
-- 파일명: **영상 제목만** (번호 없음)
-- 폴더명: **플레이리스트 제목** (자동 생성, 특수문자 `_`로 치환)
-- 각 MP3에 썸네일 + 메타데이터 포함
-
----
-
-## ❗ 문제 해결
-
-### 403 Forbidden 에러
-```bash
-# --android 옵션 필수 추가
-python youtube_playlist_to_mp3.py "URL" --android
-```
-
-### JavaScript 런타임 경고
-```
-WARNING: No supported JavaScript runtime could be found...
-```
-- `winget install deno` 설치 시 해결
-- 경고만 뜨고 다운로드는 정상 진행됨
-
-### 비공개/연령제한 영상
-1. 브라우저에서 YouTube 로그인
-2. [Get cookies.txt](https://chromewebstore.google.com/detail/get-cookiestxt-localy/cclelndahbckbenkjhflpdbgdldlbecc) 확장 프로그램으로 `cookies.txt` 내보내기
-3. `--cookies cookies.txt` 옵션 추가
-
-### ffmpeg를 찾을 수 없음
-- 프로젝트 폴더에 `ffmpeg.exe` 배치
-- 또는 시스템 PATH에 ffmpeg 경로 추가
-- **`--auto-install-ffmpeg` 옵션으로 자동 설치** (Windows/Linux/macOS 지원)
-
----
-
-## 📝 라이선스
-
-MIT License - 자유롭게 사용, 수정, 배포 가능
-
----
-
-## 🙏 감사의 말
-
-- [yt-dlp](https://github.com/yt-dlp/yt-dlp) - 강력한 다운로드 엔진
-- [ffmpeg](https://ffmpeg.org/) - 오디오/비디오 변환
+[MIT License](LICENSE)
