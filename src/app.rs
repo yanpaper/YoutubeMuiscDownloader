@@ -15,8 +15,8 @@ use crate::models::{
 };
 use crate::tools::{detect_tools, fetch_thumbnail_image, install_ffmpeg, install_yt_dlp};
 use crate::util::{
-    default_downloads_dir, format_duration, is_youtube_playlist_url, parse_blacklist_content,
-    resolve_output_dir,
+    default_downloads_dir, format_duration, is_youtube_playlist_url, load_last_downloaded_url,
+    parse_blacklist_content, resolve_output_dir, save_last_downloaded_url,
 };
 use crate::ytdlp::{fetch_playlist, run_download_batch};
 
@@ -96,7 +96,7 @@ impl YtmDownloaderApp {
             is_detecting_tools: true,
             is_installing_tools: false,
             tool_status_msg: Some("yt-dlp 및 ffmpeg 확인 중...".to_string()),
-            url_input: String::new(),
+            url_input: load_last_downloaded_url().unwrap_or_default(),
             is_fetching_playlist: false,
             playlist: None,
             search_query: String::new(),
@@ -249,6 +249,8 @@ impl YtmDownloaderApp {
             self.status_banner = Some((true, "다운로드할 항목을 1개 이상 선택해주세요.".to_string()));
             return;
         }
+
+        let _ = save_last_downloaded_url(&pl.url);
 
         let final_out = resolve_output_dir(
             &self.options.output_base_dir,

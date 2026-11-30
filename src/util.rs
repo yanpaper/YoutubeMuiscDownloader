@@ -398,6 +398,68 @@ pub fn parse_download_progress(line: &str) -> Option<f32> {
     }
 }
 
+/// Returns `<exe_dir>\ytm-downloader-gui.ini` (portable mode), falling back to `%LOCALAPPDATA%\ytm-downloader-gui\ytm-downloader-gui.ini`.
+pub fn app_config_file_path() -> PathBuf {
+    if let Ok(exe_path) = std::env::current_exe() {
+        if let Some(dir) = exe_path.parent() {
+            return dir.join("ytm-downloader-gui.ini");
+        }
+    }
+    dirs::data_local_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("ytm-downloader-gui")
+        .join("ytm-downloader-gui.ini")
+}
+
+/// Loads `last_downloaded_url` from an INI file, ignoring blank lines, comments, and sections.
+pub fn load_last_url_from_ini(path: &Path) -> Option<String> {
+    let raw = std::fs::read_to_string(path).ok()?;
+    for raw_line in raw.lines() {
+        let line = raw_line.trim_start_matches('\u{feff}').trim();
+        if line.is_empty()
+            || line.starts_with('#')
+            || line.starts_with(';')
+            || line.starts_with('[')
+        {
+            continue;
+        }
+        if let Some((key, value)) = line.split_once('=') {
+            if key.trim().eq_ignore_ascii_case("last_downloaded_url") {
+                let val = value.trim();
+                if !val.is_empty() {
+                    return Some(val.to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Saves `last_downloaded_url` into an INI file under `[general]`.
+pub fn save_last_url_to_ini(path: &Path, url: &str) -> Result<(), String> {
+    let trimmed = url.trim();
+    if trimmed.is_empty() {
+        return Ok(());
+    }
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("설정 디렉터리 생성 실패 ({}): {e}", parent.display()))?;
+    }
+    let content = format!("[general]\nlast_downloaded_url={trimmed}\n");
+    std::fs::write(path, content)
+        .map_err(|e| format!("설정 파일 저장 실패 ({}): {e}", path.display()))
+}
+
+/// Loads the last downloaded playlist URL from `ytm-downloader-gui.ini`.
+pub fn load_last_downloaded_url() -> Option<String> {
+    load_last_url_from_ini(&app_config_file_path())
+}
+
+/// Saves the last downloaded playlist URL to `ytm-downloader-gui.ini`.
+pub fn save_last_downloaded_url(url: &str) -> Result<(), String> {
+    save_last_url_to_ini(&app_config_file_path(), url)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -550,5 +612,52 @@ mod tests {
             Some(100.0)
         );
         assert_eq!(parse_download_progress("[ExtractAudio] Destination: a.mp3"), None);
+    }
+
+    #[test]
+    fn saves_and_loads_last_downloaded_url_ini() {
+        let dir = std::env::temp_dir().join(format!(
+            "ytm_dl_ini_test_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let ini_path = dir.join("ytm-downloader-gui.ini");
+
+        assert_eq!(load_last_url_from_ini(&ini_path), None);
+
+        save_last_url_to_ini(&ini_path, "   ").unwrap();
+        assert_eq!(load_last_url_from_ini(&ini_path), None);
+
+        let sample = "https://music.youtube.com/playlist?list=PLtest123&si=abc";
+        save_last_url_to_ini(&ini_path, &format!("  {sample}  ")).unwrap();
+        assert_eq!(
+            load_last_url_from_ini(&ini_path),
+            Some(sample.to_string())
+        );
+
+        std::fs::write(
+            &ini_path,
+            "\u{feff}; comment\n# another comment\n[general]\nlast_downloaded_url = https://www.youtube.com/playlist?list=PL999 \n",
+        )
+        .unwrap();
+        assert_eq!(
+            load_last_url_from_ini(&ini_path),
+            Some("https://www.youtube.com/playlist?list=PL999".to_string())
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn portable_ini_path_uses_exe_directory() {
+        let exe_dir = std::env::current_exe()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .to_path_buf();
+        assert_eq!(
+            app_config_file_path(),
+            exe_dir.join("ytm-downloader-gui.ini")
+        );
     }
 }

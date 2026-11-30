@@ -24,10 +24,11 @@ downloads/
 *.log
 *.tmp
 
-# Local user lists and authentication material
+# Local user lists, state, and authentication material
 cookies*.txt
 blacklist.txt
 url.txt
+ytm-downloader-gui.ini
 
 # OS
 .DS_Store
