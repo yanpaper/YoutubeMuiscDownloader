@@ -58,6 +58,7 @@ pub struct YtmDownloaderApp {
     status_banner: Option<(bool, String)>,
     logs: Vec<String>,
     show_logs: bool,
+    log_panel_width: f32,
     show_advanced: bool,
 }
 
@@ -110,6 +111,7 @@ impl YtmDownloaderApp {
                 add_metadata: true,
                 use_android_fallback: false,
                 cookies_path: None,
+                concurrency: 4,
             },
             blacklist_path: None,
             blacklist_ids: HashSet::new(),
@@ -119,6 +121,7 @@ impl YtmDownloaderApp {
             status_banner: None,
             logs: Vec::new(),
             show_logs: false,
+            log_panel_width: 360.0,
             show_advanced: false,
         };
 
@@ -556,34 +559,55 @@ impl YtmDownloaderApp {
 
                     match self.options.format {
                         OutputFormat::Mp3 => {
-                            ui.label("MP3 음질:");
-                            egui::ComboBox::from_id_salt("mp3_quality_combo")
-                                .selected_text(mp3_quality_label(self.options.mp3_quality))
-                                .show_ui(ui, |ui| {
-                                    for q in 0..=9 {
-                                        ui.selectable_value(
-                                            &mut self.options.mp3_quality,
-                                            q,
-                                            mp3_quality_label(q),
-                                        );
-                                    }
-                                });
+                            ui.horizontal(|ui| {
+                                ui.add(egui::Label::new("MP3 음질:").extend());
+                                egui::ComboBox::from_id_salt("mp3_quality_combo")
+                                    .selected_text(mp3_quality_label(self.options.mp3_quality))
+                                    .show_ui(ui, |ui| {
+                                        for q in 0..=9 {
+                                            ui.selectable_value(
+                                                &mut self.options.mp3_quality,
+                                                q,
+                                                mp3_quality_label(q),
+                                            );
+                                        }
+                                    });
+                            });
                         }
                         OutputFormat::Mp4 => {
-                            ui.label("MP4 화질:");
-                            egui::ComboBox::from_id_salt("mp4_quality_combo")
-                                .selected_text(self.options.mp4_quality.label())
-                                .show_ui(ui, |ui| {
-                                    for preset in Mp4Quality::ALL {
-                                        ui.selectable_value(
-                                            &mut self.options.mp4_quality,
-                                            preset,
-                                            preset.label(),
-                                        );
-                                    }
-                                });
+                            ui.horizontal(|ui| {
+                                ui.add(egui::Label::new("MP4 화질:").extend());
+                                egui::ComboBox::from_id_salt("mp4_quality_combo")
+                                    .selected_text(self.options.mp4_quality.label())
+                                    .show_ui(ui, |ui| {
+                                        for preset in Mp4Quality::ALL {
+                                            ui.selectable_value(
+                                                &mut self.options.mp4_quality,
+                                                preset,
+                                                preset.label(),
+                                            );
+                                        }
+                                    });
+                            });
                         }
                     }
+
+                    ui.horizontal(|ui| {
+                        ui.separator();
+                        ui.add(egui::Label::new("동시 다운로드:").extend());
+                        egui::ComboBox::from_id_salt("concurrency_combo")
+                            .width(64.0)
+                            .selected_text(format!("{}개", self.options.concurrency))
+                            .show_ui(ui, |ui| {
+                                for n in 1..=6usize {
+                                    ui.selectable_value(
+                                        &mut self.options.concurrency,
+                                        n,
+                                        format!("{n}개"),
+                                    );
+                                }
+                            });
+                    });
                 });
             });
 
@@ -1064,14 +1088,16 @@ impl YtmDownloaderApp {
                     t.selected && matches!(t.status, TrackStatus::Done | TrackStatus::Failed(_))
                 })
                 .count();
-            let active = pl
+            let active: f32 = pl
                 .tracks
                 .iter()
-                .find_map(|t| match t.status {
-                    TrackStatus::Downloading(pct) => Some((pct / 100.0).clamp(0.0, 1.0)),
+                .filter_map(|t| match t.status {
+                    TrackStatus::Downloading(pct) if t.selected => {
+                        Some((pct / 100.0).clamp(0.0, 1.0))
+                    }
                     _ => None,
                 })
-                .unwrap_or(0.0);
+                .sum();
             (done_or_failed, active)
         } else {
             (0, 0.0)
@@ -1163,29 +1189,110 @@ impl YtmDownloaderApp {
                     "로그 보기"
                 };
                 if ui.selectable_label(self.show_logs, label).clicked() {
-                    self.show_logs = !self.show_logs;
+                    self.toggle_logs(ctx);
                 }
             });
         });
+    }
 
-        if self.show_logs {
-            ui.add_space(4.0);
-            ui.separator();
-            egui::ScrollArea::vertical()
-                .max_height(135.0)
-                .stick_to_bottom(true)
-                .show(ui, |ui| {
-                    for line in &self.logs {
-                        ui.label(egui::RichText::new(line).monospace().small());
-                    }
-                });
+    fn toggle_logs(&mut self, ctx: &egui::Context) {
+        self.show_logs = !self.show_logs;
+        let (inner_rect, maximized) = ctx.input(|i| {
+            (
+                i.viewport().inner_rect,
+                i.viewport().maximized.unwrap_or(false),
+            )
+        });
+        if !maximized {
+            if let Some(rect) = inner_rect {
+                let target_w = if self.show_logs {
+                    rect.width() + self.log_panel_width
+                } else {
+                    (rect.width() - self.log_panel_width).max(860.0)
+                };
+                ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(
+                    target_w,
+                    rect.height(),
+                )));
+            }
         }
+    }
+
+    fn render_log_contents(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new("실행 로그").strong().size(15.0));
+            ui.label(
+                egui::RichText::new(format!("({}줄)", self.logs.len()))
+                    .small()
+                    .weak(),
+            );
+
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.button("×").on_hover_text("로그 닫기").clicked() {
+                    self.toggle_logs(ctx);
+                }
+                if ui
+                    .add_enabled(!self.logs.is_empty(), egui::Button::new("로그 지우기"))
+                    .clicked()
+                {
+                    self.logs.clear();
+                }
+            });
+        });
+        ui.add_space(4.0);
+
+        let log_box_fill = if ui.visuals().dark_mode {
+            egui::Color32::from_rgb(24, 26, 31)
+        } else {
+            egui::Color32::WHITE
+        };
+        let log_box_stroke = if ui.visuals().dark_mode {
+            egui::Color32::from_rgb(58, 63, 74)
+        } else {
+            egui::Color32::from_rgb(180, 188, 200)
+        };
+
+        egui::Frame::none()
+            .fill(log_box_fill)
+            .stroke(egui::Stroke::new(1.0_f32, log_box_stroke))
+            .rounding(egui::Rounding::same(6.0))
+            .inner_margin(egui::Margin::symmetric(8.0, 6.0))
+            .show(ui, |ui| {
+                ui.set_min_size(ui.available_size());
+                egui::ScrollArea::both()
+                    .auto_shrink([false, false])
+                    .stick_to_bottom(true)
+                    .show(ui, |ui| {
+                        for line in &self.logs {
+                            ui.label(egui::RichText::new(line).monospace().small());
+                        }
+                    });
+            });
     }
 }
 
 impl eframe::App for YtmDownloaderApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll_events(ctx);
+
+        if self.show_logs {
+            let max_log_w = (ctx.screen_rect().width() * 0.55).max(320.0);
+            let panel_resp = egui::SidePanel::right("log_side_panel")
+                .resizable(true)
+                .default_width(self.log_panel_width)
+                .min_width(220.0)
+                .max_width(max_log_w)
+                .frame(
+                    egui::Frame::side_top_panel(ctx.style().as_ref())
+                        .inner_margin(egui::Margin::symmetric(12.0, 10.0)),
+                )
+                .show(ctx, |ui| {
+                    self.render_log_contents(ui, ctx);
+                });
+            if self.show_logs {
+                self.log_panel_width = panel_resp.response.rect.width().clamp(220.0, 900.0);
+            }
+        }
 
         egui::TopBottomPanel::top("top_panel")
             .frame(

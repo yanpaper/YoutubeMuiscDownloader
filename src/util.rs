@@ -380,24 +380,6 @@ pub fn parse_blacklist_content(content: &str) -> HashSet<String> {
         .collect()
 }
 
-/// Extracts completion percentage (`0.0..=100.0`) from a yt-dlp `[download]  45.2%` line.
-pub fn parse_download_progress(line: &str) -> Option<f32> {
-    let trimmed = line.trim();
-    if !trimmed.starts_with("[download]") {
-        return None;
-    }
-    let rest = trimmed.strip_prefix("[download]")?.trim();
-    let pct_idx = rest.find('%')?;
-    let before_pct = rest[..pct_idx].trim();
-    let num_token = before_pct.split_whitespace().last()?;
-    let val: f32 = num_token.parse().ok()?;
-    if val.is_finite() {
-        Some(val.clamp(0.0, 100.0))
-    } else {
-        None
-    }
-}
-
 /// Returns `<exe_dir>\ytm-downloader-gui.ini` (portable mode), falling back to `%LOCALAPPDATA%\ytm-downloader-gui\ytm-downloader-gui.ini`.
 pub fn app_config_file_path() -> PathBuf {
     if let Ok(exe_path) = std::env::current_exe() {
@@ -599,19 +581,6 @@ mod tests {
         assert_eq!(extract_video_id_from_line("# comment"), None);
         assert_eq!(extract_video_id_from_line("   "), None);
         assert_eq!(extract_video_id_from_line("not-a-valid-id"), None);
-    }
-
-    #[test]
-    fn parses_download_progress_lines() {
-        assert_eq!(
-            parse_download_progress("[download]  45.2% of ~ 12.34MiB at  1.23MiB/s ETA 00:05"),
-            Some(45.2)
-        );
-        assert_eq!(
-            parse_download_progress("[download] 100% of 5.10MiB in 00:02"),
-            Some(100.0)
-        );
-        assert_eq!(parse_download_progress("[ExtractAudio] Destination: a.mp3"), None);
     }
 
     #[test]

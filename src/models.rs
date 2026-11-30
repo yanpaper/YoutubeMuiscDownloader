@@ -99,6 +99,7 @@ pub struct DownloadOptions {
     pub add_metadata: bool,
     pub use_android_fallback: bool,
     pub cookies_path: Option<PathBuf>,
+    pub concurrency: usize,
 }
 
 /// How `yt-dlp` is invoked on the machine.
