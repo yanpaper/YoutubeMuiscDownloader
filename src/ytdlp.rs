@@ -26,7 +26,16 @@ pub enum BatchOutputEvent {
     Done(String),
 }
 
-fn push_common_options(args: &mut Vec<String>, use_android: bool, cookies: Option<&Path>) {
+fn push_common_options(
+    args: &mut Vec<String>,
+    use_android: bool,
+    cookies: Option<&Path>,
+    js_runtime: Option<&(String, PathBuf)>,
+) {
+    if let Some((runtime_name, runtime_path)) = js_runtime {
+        args.push("--js-runtimes".to_string());
+        args.push(format!("{runtime_name}:{}", runtime_path.display()));
+    }
     if use_android {
         args.push("--extractor-args".to_string());
         args.push("youtube:player_client=default,android".to_string());
@@ -37,18 +46,25 @@ fn push_common_options(args: &mut Vec<String>, use_android: bool, cookies: Optio
     }
 }
 
+/// Returns true for non-fatal, repetitive `yt-dlp` warning noise that should not clutter the log.
+pub fn is_ignorable_ytdlp_warning(line: &str) -> bool {
+    let lower = line.to_ascii_lowercase();
+    lower.contains("no supported javascript runtime could be found")
+}
+
 /// Builds `yt-dlp` arguments for fetching flat playlist JSON metadata.
 pub fn build_fetch_playlist_args(
     url: &str,
     use_android: bool,
     cookies: Option<&Path>,
+    js_runtime: Option<&(String, PathBuf)>,
 ) -> Vec<String> {
     let mut args = vec![
         "--ignore-config".to_string(),
         "--flat-playlist".to_string(),
         "--dump-single-json".to_string(),
     ];
-    push_common_options(&mut args, use_android, cookies);
+    push_common_options(&mut args, use_android, cookies, js_runtime);
     args.push(url.trim().to_string());
     args
 }
@@ -59,6 +75,7 @@ pub fn build_download_batch_args(
     output_dir: &Path,
     options: &DownloadOptions,
     ffmpeg_path: Option<&Path>,
+    js_runtime: Option<&(String, PathBuf)>,
 ) -> Vec<String> {
     let output_template = output_dir
         .join("%(title).200B.%(ext)s")
@@ -70,10 +87,17 @@ pub fn build_download_batch_args(
         "--no-playlist".to_string(),
         "--no-abort-on-error".to_string(),
         "--no-simulate".to_string(),
+        "--no-update".to_string(),
         "--newline".to_string(),
         "--progress".to_string(),
         "-N".to_string(),
-        "4".to_string(),
+        "2".to_string(),
+        "--retries".to_string(),
+        "5".to_string(),
+        "--fragment-retries".to_string(),
+        "5".to_string(),
+        "--retry-sleep".to_string(),
+        "http:2".to_string(),
         "--extractor-retries".to_string(),
         "5".to_string(),
         "--socket-timeout".to_string(),
@@ -81,7 +105,7 @@ pub fn build_download_batch_args(
         "--print".to_string(),
         "before_dl:YTM_START:%(id)s".to_string(),
         "--print".to_string(),
-        "after_video:YTM_DONE:%(id)s".to_string(),
+        "after_move:YTM_DONE:%(id)s".to_string(),
         "--progress-template".to_string(),
         "download:YTM_PROG:%(info.id)s:%(progress._percent_str)s".to_string(),
         "-o".to_string(),
@@ -120,6 +144,7 @@ pub fn build_download_batch_args(
         &mut args,
         options.use_android_fallback,
         options.cookies_path.as_deref(),
+        js_runtime,
     );
 
     args.push("-a".to_string());
@@ -194,8 +219,9 @@ pub fn fetch_playlist(
     url: &str,
     use_android: bool,
     cookies: Option<&Path>,
+    js_runtime: Option<&(String, PathBuf)>,
 ) -> Result<PlaylistData, String> {
-    let args = build_fetch_playlist_args(url, use_android, cookies);
+    let args = build_fetch_playlist_args(url, use_android, cookies, js_runtime);
     let mut cmd = build_yt_dlp_command(runner, &args);
 
     let output = cmd
@@ -268,7 +294,7 @@ pub fn run_download_batch(
 
     let worker_count = options.concurrency.clamp(1, 6).min(tracks.len());
     let _ = tx.send(AppEvent::LogLine(format!(
-        "=== 다운로드 시작 ({}개 항목, 동시 워커 {}개, -N 4) -> {} ===",
+        "=== 다운로드 시작 ({}개 항목, 동시 워커 {}개, -N 2) -> {} ===",
         tracks.len(),
         worker_count,
         output_dir.display()
@@ -286,6 +312,7 @@ pub fn run_download_batch(
         let output_dir = output_dir.clone();
         let options = options.clone();
         let ffmpeg_path = tools.ffmpeg.clone();
+        let js_runtime = tools.js_runtime.clone();
         let cancel_flag = Arc::clone(&cancel_flag);
         let tx = tx.clone();
         let ctx = ctx.clone();
@@ -298,6 +325,7 @@ pub fn run_download_batch(
                 &output_dir,
                 &options,
                 ffmpeg_path.as_deref(),
+                js_runtime.as_ref(),
                 &cancel_flag,
                 &tx,
                 &ctx,
@@ -338,6 +366,7 @@ fn run_worker_chunk(
     output_dir: &Path,
     options: &DownloadOptions,
     ffmpeg_path: Option<&Path>,
+    js_runtime: Option<&(String, PathBuf)>,
     cancel_flag: &AtomicBool,
     tx: &Sender<AppEvent>,
     ctx: &egui::Context,
@@ -375,6 +404,25 @@ fn run_worker_chunk(
         return (0, chunk.len(), false);
     }
 
+    if worker_id > 1 {
+        let delay_ms = ((worker_id - 1) as u64) * 500;
+        let mut elapsed = 0u64;
+        while elapsed < delay_ms {
+            if cancel_flag.load(Ordering::Relaxed) {
+                for t in &chunk {
+                    let _ = tx.send(AppEvent::TrackStatusUpdated {
+                        index: t.index,
+                        status: TrackStatus::Failed("사용자 취소".to_string()),
+                    });
+                }
+                return (0, chunk.len(), true);
+            }
+            let step = (delay_ms - elapsed).min(100);
+            thread::sleep(Duration::from_millis(step));
+            elapsed += step;
+        }
+    }
+
     let mut id_to_track: HashMap<String, (usize, String)> = HashMap::new();
     for t in &chunk {
         if !t.id.is_empty() {
@@ -383,8 +431,10 @@ fn run_worker_chunk(
     }
     let id_to_track = Arc::new(id_to_track);
     let done_ids = Arc::new(Mutex::new(HashSet::<String>::new()));
+    let failed_map = Arc::new(Mutex::new(HashMap::<String, String>::new()));
+    let current_id = Arc::new(Mutex::new(None::<String>));
 
-    let args = build_download_batch_args(&batch_file, output_dir, options, ffmpeg_path);
+    let args = build_download_batch_args(&batch_file, output_dir, options, ffmpeg_path, js_runtime);
     let mut cmd = build_yt_dlp_command(runner, &args);
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
 
@@ -411,6 +461,7 @@ fn run_worker_chunk(
     let ctx_out = ctx.clone();
     let id_map_out = Arc::clone(&id_to_track);
     let done_ids_out = Arc::clone(&done_ids);
+    let current_id_out = Arc::clone(&current_id);
     let out_handle = stdout.map(|pipe| {
         thread::spawn(move || {
             let reader = BufReader::new(pipe);
@@ -419,6 +470,9 @@ fn run_worker_chunk(
                 if let Some(ev) = parse_batch_output_line(&line) {
                     match ev {
                         BatchOutputEvent::Start(id) => {
+                            if let Ok(mut cur) = current_id_out.lock() {
+                                *cur = Some(id.clone());
+                            }
                             if let Some((idx, title)) = id_map_out.get(&id) {
                                 last_pct_by_id.insert(id, 0.0);
                                 let _ = tx_out.send(AppEvent::TrackStatusUpdated {
@@ -465,6 +519,19 @@ fn run_worker_chunk(
 
                 let trimmed = line.trim();
                 if !trimmed.is_empty() {
+                    if trimmed.contains("has already been downloaded") {
+                        if let Some(id) = current_id_out.lock().ok().and_then(|g| g.clone()) {
+                            if let Some((idx, _)) = id_map_out.get(&id) {
+                                if let Ok(mut set) = done_ids_out.lock() {
+                                    set.insert(id);
+                                }
+                                let _ = tx_out.send(AppEvent::TrackStatusUpdated {
+                                    index: *idx,
+                                    status: TrackStatus::Done,
+                                });
+                            }
+                        }
+                    }
                     let _ = tx_out.send(AppEvent::LogLine(format!("[W{worker_id}] {trimmed}")));
                     ctx_out.request_repaint();
                 }
@@ -474,14 +541,30 @@ fn run_worker_chunk(
 
     let tx_err = tx.clone();
     let ctx_err = ctx.clone();
+    let id_map_err = Arc::clone(&id_to_track);
+    let failed_map_err = Arc::clone(&failed_map);
+    let current_id_err = Arc::clone(&current_id);
     let err_handle = stderr.map(|pipe| {
         thread::spawn(move || -> Option<String> {
             let reader = BufReader::new(pipe);
             let mut last_err: Option<String> = None;
             for line in reader.lines().map_while(Result::ok) {
                 let trimmed = line.trim().to_string();
-                if !trimmed.is_empty() {
+                if !trimmed.is_empty() && !is_ignorable_ytdlp_warning(&trimmed) {
                     last_err = Some(trimmed.clone());
+                    if trimmed.starts_with("ERROR:") {
+                        if let Some(id) = current_id_err.lock().ok().and_then(|g| g.clone()) {
+                            if let Ok(mut map) = failed_map_err.lock() {
+                                map.insert(id.clone(), trimmed.clone());
+                            }
+                            if let Some((idx, _)) = id_map_err.get(&id) {
+                                let _ = tx_err.send(AppEvent::TrackStatusUpdated {
+                                    index: *idx,
+                                    status: TrackStatus::Failed(trimmed.clone()),
+                                });
+                            }
+                        }
+                    }
                     let _ = tx_err.send(AppEvent::LogLine(format!(
                         "[W{worker_id} stderr] {trimmed}"
                     )));
@@ -516,15 +599,29 @@ fn run_worker_chunk(
         .lock()
         .map(|g| g.clone())
         .unwrap_or_default();
+    let failed_by_id = failed_map
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default();
 
     let mut succeeded = 0usize;
     let mut failed = 0usize;
     let process_ok = !was_cancelled && exit_status.map(|s| s.success()).unwrap_or(false);
 
     for t in &chunk {
-        if !t.id.is_empty() && finished_ids.contains(&t.id) {
-            succeeded += 1;
-            continue;
+        if !t.id.is_empty() {
+            if let Some(reason) = failed_by_id.get(&t.id) {
+                failed += 1;
+                let _ = tx.send(AppEvent::TrackStatusUpdated {
+                    index: t.index,
+                    status: TrackStatus::Failed(reason.clone()),
+                });
+                continue;
+            }
+            if finished_ids.contains(&t.id) {
+                succeeded += 1;
+                continue;
+            }
         }
 
         if was_cancelled {
@@ -583,18 +680,28 @@ mod tests {
         opts.use_android_fallback = true;
         opts.cookies_path = Some(PathBuf::from("C:/cookies.txt"));
 
+        let js_rt = ("deno".to_string(), PathBuf::from("C:/bin/deno.exe"));
         let args = build_download_batch_args(
             Path::new("C:/temp/batch.txt"),
             Path::new("C:/Downloads/Playlist"),
             &opts,
             Some(Path::new("C:/bin/ffmpeg.exe")),
+            Some(&js_rt),
         );
 
         assert!(args.contains(&"--no-playlist".to_string()));
         assert!(args.contains(&"--no-abort-on-error".to_string()));
         assert!(args.contains(&"--no-simulate".to_string()));
+        assert!(args.contains(&"--no-update".to_string()));
         assert!(args.contains(&"--ignore-config".to_string()));
-        assert!(args.windows(2).any(|w| w == ["-N", "4"]));
+        assert!(args.windows(2).any(|w| w == ["-N", "2"]));
+        assert!(args.windows(2).any(|w| w == ["--retries", "5"]));
+        assert!(args.windows(2).any(|w| w == ["--fragment-retries", "5"]));
+        assert!(args.windows(2).any(|w| w == ["--retry-sleep", "http:2"]));
+        assert!(args.contains(&"after_move:YTM_DONE:%(id)s".to_string()));
+        assert!(args
+            .windows(2)
+            .any(|w| w == ["--js-runtimes", "deno:C:/bin/deno.exe"]));
         assert!(args.contains(&"-x".to_string()));
         assert!(args.contains(&"--audio-format".to_string()));
         assert!(args.contains(&"mp3".to_string()));
@@ -624,10 +731,12 @@ mod tests {
             Path::new("C:/Downloads/Playlist"),
             &opts,
             None,
+            None,
         );
 
         assert!(args.contains(&"--no-playlist".to_string()));
-        assert!(args.windows(2).any(|w| w == ["-N", "4"]));
+        assert!(args.windows(2).any(|w| w == ["-N", "2"]));
+        assert!(!args.contains(&"--js-runtimes".to_string()));
         assert!(!args.contains(&"-x".to_string()));
         assert!(!args.contains(&"--audio-format".to_string()));
         assert!(args.contains(&"--merge-output-format".to_string()));
@@ -636,6 +745,14 @@ mod tests {
         assert!(!args.contains(&"--embed-thumbnail".to_string()));
         assert!(!args.contains(&"--add-metadata".to_string()));
         assert!(!args.contains(&"--ffmpeg-location".to_string()));
+    }
+
+    #[test]
+    fn filters_js_runtime_deprecation_warning() {
+        assert!(is_ignorable_ytdlp_warning(
+            "WARNING: [youtube] No supported JavaScript runtime could be found. Only deno is enabled by default;"
+        ));
+        assert!(!is_ignorable_ytdlp_warning("ERROR: Video unavailable"));
     }
 
     #[test]
@@ -665,6 +782,7 @@ mod tests {
             "https://www.youtube.com/playlist?list=PLtest",
             true,
             Some(Path::new("C:/c.txt")),
+            None,
         );
         assert_eq!(
             args,

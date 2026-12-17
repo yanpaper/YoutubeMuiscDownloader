@@ -118,13 +118,14 @@ impl YtDlpRunner {
     }
 }
 
-/// Discovered external tools (`yt-dlp` and `ffmpeg`).
+/// Discovered external tools (`yt-dlp`, `ffmpeg`, and optional JS runtime).
 #[derive(Debug, Clone, Default)]
 pub struct ToolPaths {
     pub yt_dlp: Option<YtDlpRunner>,
     pub yt_dlp_version: Option<String>,
     pub ffmpeg: Option<PathBuf>,
     pub ffmpeg_version: Option<String>,
+    pub js_runtime: Option<(String, PathBuf)>,
 }
 
 /// Events sent from background worker threads to the GUI thread.

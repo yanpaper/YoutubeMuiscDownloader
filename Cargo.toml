@@ -1,6 +1,6 @@
 [package]
 name = "ytm-downloader-gui"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "Standalone Windows GUI for downloading YouTube / YouTube Music playlists as MP3 or MP4"
 license = "MIT"

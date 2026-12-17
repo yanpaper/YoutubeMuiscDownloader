@@ -148,6 +148,14 @@ pub fn detect_tools() -> ToolPaths {
         }
     }
 
+    // 3. Silently detect an already-installed JS runtime if present on the machine.
+    for runtime_name in ["deno", "node", "bun"] {
+        if let Ok(path) = which::which(runtime_name) {
+            result.js_runtime = Some((runtime_name.to_string(), path));
+            break;
+        }
+    }
+
     result
 }
 

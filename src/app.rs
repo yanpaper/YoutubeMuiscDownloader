@@ -111,7 +111,7 @@ impl YtmDownloaderApp {
                 add_metadata: true,
                 use_android_fallback: false,
                 cookies_path: None,
-                concurrency: 4,
+                concurrency: 2,
             },
             blacklist_path: None,
             blacklist_ids: HashSet::new(),
@@ -205,10 +205,17 @@ impl YtmDownloaderApp {
 
         let use_android = self.options.use_android_fallback;
         let cookies = self.options.cookies_path.clone();
+        let js_runtime = self.tools.js_runtime.clone();
         let tx = self.tx.clone();
 
         thread::spawn(move || {
-            let res = fetch_playlist(&runner, &trimmed_url, use_android, cookies.as_deref());
+            let res = fetch_playlist(
+                &runner,
+                &trimmed_url,
+                use_android,
+                cookies.as_deref(),
+                js_runtime.as_ref(),
+            );
             let _ = tx.send(AppEvent::PlaylistLoaded(res));
             ctx.request_repaint();
         });
@@ -1236,6 +1243,16 @@ impl YtmDownloaderApp {
                     .clicked()
                 {
                     self.logs.clear();
+                }
+                if ui
+                    .add_enabled(!self.logs.is_empty(), egui::Button::new("전체 복사"))
+                    .clicked()
+                {
+                    ctx.copy_text(self.logs.join("\n"));
+                    self.status_banner = Some((
+                        false,
+                        format!("실행 로그 {}줄을 클립보드에 복사했습니다.", self.logs.len()),
+                    ));
                 }
             });
         });
